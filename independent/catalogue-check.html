@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Catalogue check · Compare two price lists by SKU</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:2rem 5% 4rem;max-width:1100px;background:#f7f5ed;color:#16362e;font:17px/1.5 system-ui,sans-serif}header,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}header,footer{border-block:1px solid #97a79b;padding:1rem 0;font-size:.9rem}header{letter-spacing:.1em;font-weight:700}h1,h2{font:normal clamp(2.6rem,6vw,4.6rem)/1.04 Georgia;letter-spacing:-.045em;margin:2rem 0 .7rem}h2{font-size:2rem}p{max-width:75ch}label{font-weight:650}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:1rem;margin:1.3rem 0}textarea{width:100%;display:block;background:#fffef9;padding:1rem;font:1rem/1.45 monospace;border:1px solid #82968c;border-radius:.5rem;color:#16362e;margin-top:.5rem;resize:vertical}button{background:#184b3e;font:inherit;border-radius:2rem;border:1px solid #184b3e;color:white;padding:.6rem 1rem;cursor:pointer}button.secondary{color:#184b3e;background:transparent}button:hover{background:#d6f48c;color:#112c22}a{color:#155445;text-underline-offset:4px}button:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #a3501e;outline-offset:3px}small,summary{font-size:.93rem}summary{cursor:pointer;text-decoration:underline}#result{margin:2rem 0}#status{font-weight:700;background:#ddf2c2;padding:1rem}#status:empty{display:none}#status.error{background:#ffe2cb}.table{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;background:#fffef9}th,td{padding:.7rem;border-bottom:1px solid #d6d8d1;overflow-wrap:anywhere;min-width:7rem}th{background:#183e34;color:white}td:last-child{font-weight:650;color:#8b3a12}footer{margin-top:2rem}@media print{body{padding:0}header,.pair,details,.bar,footer,.note{display:none}h1{font-size:2rem}tr{break-inside:avoid}th{color:#16362e}}
+</style></head><body>
+<header><span>TREVOR STEWART / INDEPENDENT TOOLS</span><span>GBP · OFFLINE</span></header>
+<main><h1>What changed in the price list?</h1>
+<p>Compare two lists by product code before you update a shop. Try the fictional example or replace both boxes with your own two columns. The comparison runs on this device.</p>
+<details><summary>How to prepare the two lists</summary><p>Copy only the SKU and price columns with the header <code>sku,price</code>. Use commas or tabs, up to 100 rows per list. Use plain amounts in pounds with a decimal point and up to two decimal places. Exclude currency signs, quotes and thousands separators.</p>
+<p>Preserve leading zeroes by keeping product codes as text. Codes are case-sensitive. Spaces at the ends are trimmed. Duplicate codes are held for review. Each code appears once in the results, with duplicates taking priority over price changes. A missing code means it is absent from the second list. It does not prove a product has been deleted.</p></details>
+<div class="pair"><label>Current prices<textarea id="before" rows="8" spellcheck="false" autocomplete="off">sku,price
+001,18.00
+002,12.50
+003,7.95
+004,16.00
+005,8.50</textarea></label>
+<label>Proposed update<textarea id="after" rows="8" spellcheck="false" autocomplete="off">sku,price
+001,18
+002,11.50
+004,16
+004,16
+005,0
+006,7.50</textarea></label></div>
+<div class="bar"><button id="check">Compare prices</button><button class="secondary" id="example">Restore example</button><button class="secondary" id="clear">Clear both</button></div>
+<noscript>Enable JavaScript to compare the lists locally.</noscript>
+<section id="result" aria-label="Comparison"><p id="status" role="status"></p><div class="table"><table hidden id="report"><thead><tr><th scope="col">SKU</th><th scope="col">Current</th><th scope="col">Proposed</th><th scope="col">Check</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<p class="note"><small>Use Print to save a checked report as a PDF. The tool checks only the codes and prices supplied. It cannot alter your shop. Leave personal data out of both lists.</small></p>
+<footer><span>Need a second pair of eyes on a supplier file?</span><a href="https://baseline-digital-services.teeveear.chatgpt.site/?utm_source=html_vault&amp;utm_medium=catalogue_check" rel="noreferrer">Ask about a catalogue review ↗</a></footer></main>
+<script>
+function compare(before, after){
+ const book=new Map(), problems=[];
+ function scan(text,side){
+   if(text.length>50000)throw Error('Use fewer than 50,000 characters per sheet.');
+   const lines=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trimEnd().split('\n');
+   const head=lines.shift().trim().toLowerCase();
+   if(!['sku,price','sku\tprice'].includes(head))throw Error(side+' needs a SKU and price header. Use the example format.');
+   if(lines.length>100)throw Error('Limit each sheet to 100 rows below the header.');
+   const split=head.charAt(3), m=new Map();
+   lines.forEach((line,i)=>{
+     if(!line.trim())return;
+     let fields=line.split(split),key=fields[0].trim(), value=(fields[1]||'').trim();
+     if(fields.length!==2||line.includes('"')||!key||key.length>80)throw Error(side+' row '+(i+2)+' needs a plain SKU and one price. No extra columns or quotes.');
+     if(!/^(?:0|[1-9]\d{0,6})(?:\.\d{1,2})?$/.test(value))throw Error(side+' row '+(i+2)+' needs a non-negative price, e.g. 12.50. No £ sign or thousands separator.');
+     let p=value.split('.'),cents=Number(p[0])*100+Number((p[1]||'').padEnd(2,'0'));
+     if(!m.has(key))m.set(key,[]);
+     m.get(key).push(cents);
+     book.set(key,true);
+   });
+   if(m.size===0)throw Error(side+' needs at least one data row.');
+   return m;
+ }
+ const old=scan(before,'Current sheet'),next=scan(after,'Proposed sheet');
+ const fmt=a=>a===undefined?'—':a.length===1?'£'+(a[0]/100).toFixed(2):a.length+' entries';
+ for(const key of book.keys()){
+   const a=old.get(key),b=next.get(key);
+   const reason=(a&&a.length>1)||(b&&b.length>1)?'Duplicate SKU':!b?'Missing from update':!a?'New SKU':a[0]!==b[0]?b[0]===0?'Changed to zero':'Price changed':b[0]===0?'Zero price':'';
+   if(reason)problems.push([key,fmt(a),fmt(b),reason]);
+ }
+ return {problems,total:book.size};
+}
+const el=id=>document.getElementById(id);
+const left=el('before'),right=el('after'),statusLine=el('status');
+function clearReport(){el('rows').replaceChildren();el('report').hidden=true;statusLine.textContent='';statusLine.className=''}
+function runCheck(){
+ clearReport();
+ try{
+   const {problems,total}=compare(left.value,right.value);
+   for(const issue of problems){
+    const row=el('rows').insertRow();
+    for(const value of issue)row.insertCell().textContent=value;
+   }
+   statusLine.textContent=problems.length+' of '+total+' unique codes flagged for review.';
+   el('report').hidden=!problems.length;
+ }catch(err){statusLine.className='error';statusLine.textContent=err.message}
+}
+for(const input of [left,right])input.oninput=clearReport;
+el('check').onclick=runCheck;
+el('example').onclick=()=>{left.value=left.defaultValue;right.value=right.defaultValue;runCheck()};
+el('clear').onclick=()=>{left.value='';right.value='';clearReport();left.focus()};
+runCheck();
+</script></body></html>
